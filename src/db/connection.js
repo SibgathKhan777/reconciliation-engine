@@ -4,24 +4,22 @@
 const mongoose = require('mongoose');
 const config = require('../config');
 
-const MAX_RETRIES = 5;
-const RETRY_DELAY_MS = 3000;
+// Cache the connection promise so serverless warm invocations reuse it
+let connectionPromise = null;
 
-async function connect(retries = MAX_RETRIES) {
-  try {
-    await mongoose.connect(config.mongoUri, {
-      serverSelectionTimeoutMS: 5000,
+async function connect() {
+  if (mongoose.connection.readyState === 1) return; // already connected
+  if (!connectionPromise) {
+    connectionPromise = mongoose.connect(config.mongoUri, {
+      serverSelectionTimeoutMS: 10000,
+    }).then(() => {
+      console.log(`[DB] Connected to MongoDB`);
+    }).catch((err) => {
+      connectionPromise = null; // allow retry on next request
+      throw err;
     });
-    console.log(`[DB] Connected to MongoDB at ${config.mongoUri}`);
-  } catch (err) {
-    if (retries > 0) {
-      console.warn(`[DB] Connection failed. Retrying in ${RETRY_DELAY_MS}ms... (${retries} attempts left)`);
-      await new Promise((res) => setTimeout(res, RETRY_DELAY_MS));
-      return connect(retries - 1);
-    }
-    console.error('[DB] Could not connect to MongoDB after maximum retries:', err.message);
-    process.exit(1);
   }
+  return connectionPromise;
 }
 
 async function disconnect() {
@@ -29,4 +27,4 @@ async function disconnect() {
   console.log('[DB] Disconnected from MongoDB');
 }
 
-module.exports = { connect, disconnect };
+module.exports = { connect };

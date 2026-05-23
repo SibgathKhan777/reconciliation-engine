@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reconciliation Engine</title>
+  <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #0f1117; color: #e2e8f0; min-height: 100vh; }
+
+    .header { background: #1a1d27; border-bottom: 1px solid #2d3148; padding: 18px 32px; display: flex; align-items: center; justify-content: space-between; }
+    .header h1 { font-size: 20px; font-weight: 700; color: #fff; letter-spacing: -0.3px; }
+    .header span { font-size: 12px; color: #6b7280; background: #252836; padding: 4px 10px; border-radius: 20px; }
+
+    .container { max-width: 1100px; margin: 0 auto; padding: 32px 24px; }
+
+    .run-bar { display: flex; gap: 12px; margin-bottom: 32px; align-items: center; }
+    .btn { padding: 10px 22px; border-radius: 8px; border: none; cursor: pointer; font-size: 14px; font-weight: 600; transition: all 0.15s; }
+    .btn-primary { background: #6366f1; color: #fff; }
+    .btn-primary:hover { background: #4f46e5; }
+    .btn-primary:disabled { background: #374151; color: #6b7280; cursor: not-allowed; }
+    .btn-outline { background: transparent; color: #9ca3af; border: 1px solid #374151; }
+    .btn-outline:hover { border-color: #6366f1; color: #6366f1; }
+
+    .status-badge { padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 600; }
+    .status-completed { background: #064e3b; color: #6ee7b7; }
+    .status-running { background: #1e3a5f; color: #93c5fd; }
+    .status-failed { background: #450a0a; color: #fca5a5; }
+    .status-pending { background: #292524; color: #d6d3d1; }
+
+    .cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 28px; }
+    .card { background: #1a1d27; border: 1px solid #2d3148; border-radius: 12px; padding: 20px; }
+    .card-label { font-size: 12px; color: #6b7280; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 8px; }
+    .card-value { font-size: 32px; font-weight: 700; }
+    .card-sub { font-size: 12px; color: #6b7280; margin-top: 4px; }
+    .green { color: #34d399; }
+    .yellow { color: #fbbf24; }
+    .red { color: #f87171; }
+    .blue { color: #60a5fa; }
+    .purple { color: #a78bfa; }
+
+    .tabs { display: flex; gap: 4px; margin-bottom: 20px; background: #1a1d27; border-radius: 10px; padding: 4px; width: fit-content; border: 1px solid #2d3148; }
+    .tab { padding: 8px 18px; border-radius: 7px; border: none; background: transparent; color: #9ca3af; cursor: pointer; font-size: 13px; font-weight: 500; transition: all 0.15s; }
+    .tab.active { background: #6366f1; color: #fff; }
+    .tab:hover:not(.active) { color: #e2e8f0; }
+
+    .table-wrap { background: #1a1d27; border: 1px solid #2d3148; border-radius: 12px; overflow: hidden; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    thead th { background: #252836; padding: 12px 16px; text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 0.7px; color: #6b7280; font-weight: 600; }
+    tbody tr { border-top: 1px solid #1e2130; transition: background 0.1s; }
+    tbody tr:hover { background: #1e2130; }
+    tbody td { padding: 12px 16px; vertical-align: top; }
+
+    .tag { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; }
+    .tag-matched { background: #064e3b; color: #6ee7b7; }
+    .tag-conflicting { background: #422006; color: #fde68a; }
+    .tag-unmatched_user { background: #450a0a; color: #fca5a5; }
+    .tag-unmatched_exchange { background: #1e1b4b; color: #a5b4fc; }
+
+    .reason-text { font-size: 11px; color: #6b7280; max-width: 320px; line-height: 1.5; }
+    .tx-id { font-family: monospace; font-size: 12px; color: #c084fc; }
+    .asset { font-weight: 700; }
+
+    .disc-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+    .disc-chip { font-size: 10px; padding: 2px 7px; border-radius: 4px; }
+    .disc-ok { background: #064e3b22; border: 1px solid #064e3b; color: #6ee7b7; }
+    .disc-fail { background: #45110022; border: 1px solid #7f1d1d; color: #fca5a5; }
+
+    .empty { text-align: center; padding: 48px; color: #4b5563; }
+    .empty-icon { font-size: 40px; margin-bottom: 12px; }
+
+    .run-selector { display: flex; gap: 8px; align-items: center; }
+    select { background: #1a1d27; color: #e2e8f0; border: 1px solid #374151; border-radius: 8px; padding: 8px 12px; font-size: 13px; cursor: pointer; }
+    select:focus { outline: none; border-color: #6366f1; }
+
+    .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid #374151; border-top-color: #6366f1; border-radius: 50%; animation: spin 0.6s linear infinite; margin-right: 8px; vertical-align: middle; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .alert { padding: 12px 16px; border-radius: 8px; font-size: 13px; margin-bottom: 20px; }
+    .alert-error { background: #450a0a44; border: 1px solid #7f1d1d; color: #fca5a5; }
+    .alert-info { background: #1e3a5f44; border: 1px solid #1e3a8a; color: #93c5fd; }
+  </style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel">
+const { useState, useEffect, useCallback } = React;
+
+const API = '';
+
+function App() {
+  const [runs, setRuns] = useState([]);
+  const [selectedRunId, setSelectedRunId] = useState(null);
+  const [runData, setRunData] = useState(null);
+  const [entries, setEntries] = useState([]);
+  const [tab, setTab] = useState('summary');
+  const [loading, setLoading] = useState(false);
+  const [triggering, setTriggering] = useState(false);
+  const [error, setError] = useState(null);
+
+  const fetchRuns = useCallback(async () => {
+    try {
+      const res = await fetch(`${API}/report/runs`);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.success) {
+        setRuns(data.runs);
+        if (!selectedRunId && data.runs.length > 0) {
+          setSelectedRunId(data.runs[0].runId);
+        }
+      }
+    } catch (e) {}
+  }, [selectedRunId]);
+
+  const fetchRunData = useCallback(async (runId) => {
+    if (!runId) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const [sumRes, fullRes] = await Promise.all([
+        fetch(`${API}/report/${runId}/summary`),
+        fetch(`${API}/report/${runId}`),
+      ]);
+      const sumData = await sumRes.json();
+      const fullData = await fullRes.json();
+      if (sumData.success) setRunData(sumData);
+      if (fullData.success) setEntries(fullData.entries || []);
+    } catch (e) {
+      setError('Failed to load run data.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { fetchRuns(); }, []);
+  useEffect(() => { if (selectedRunId) fetchRunData(selectedRunId); }, [selectedRunId]);
+
+  // Poll if running
+  useEffect(() => {
+    if (!runData || runData.status !== 'running') return;
+    const t = setTimeout(() => fetchRunData(selectedRunId), 1500);
+    return () => clearTimeout(t);
+  }, [runData, selectedRunId]);
+
+  const triggerRun = async () => {
+    setTriggering(true);
+    setError(null);
+    try {
+      const res = await fetch(`${API}/reconcile`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const data = await res.json();
+      if (data.success) {
+        await fetchRuns();
+        setSelectedRunId(data.runId);
+        setTab('summary');
+      } else {
+        setError(data.error || 'Failed to start run.');
+      }
+    } catch (e) {
+      setError('Server error. Is the engine running?');
+    } finally {
+      setTriggering(false);
+    }
+  };
+
+  const filtered = tab === 'summary' ? [] :
+    tab === 'all' ? entries :
+    entries.filter(e => e.category === tab);
+
+  const s = runData?.summary;
+
+  return (
+    <div>
+      <div className="header">
+        <h1>Reconciliation Engine</h1>
+        {runData && <span className={`status-badge status-${runData.status}`}>{runData.status}</span>}
+      </div>
+
+      <div className="container">
+        {error && <div className="alert alert-error">{error}</div>}
+
+        <div className="run-bar">
+          <button className="btn btn-primary" onClick={triggerRun} disabled={triggering}>
+            {triggering && <span className="spinner" />}
+            {triggering ? 'Starting…' : '+ New Run'}
+          </button>
+          {runs.length > 0 && (
+            <div className="run-selector">
+              <select value={selectedRunId || ''} onChange={e => { setSelectedRunId(e.target.value); setTab('summary'); }}>
+                {runs.map(r => (
+                  <option key={r.runId} value={r.runId}>
+                    {r.runId} — {r.status}
+                  </option>
+                ))}
+              </select>
+              <button className="btn btn-outline" onClick={() => fetchRunData(selectedRunId)}>↻ Refresh</button>
+            </div>
+          )}
+        </div>
+
+        {loading && !runData && (
+          <div className="empty"><div className="spinner" style={{width:24,height:24,borderWidth:3}} />Loading…</div>
+        )}
+
+        {runData?.status === 'running' && (
+          <div className="alert alert-info"><span className="spinner" />Processing transactions…</div>
+        )}
+
+        {s && (
+          <div className="cards">
+            <div className="card">
+              <div className="card-label">Matched</div>
+              <div className={`card-value green`}>{s.matched}</div>
+              <div className="card-sub">of {s.totalUserRows} user rows</div>
+            </div>
+            <div className="card">
+              <div className="card-label">Conflicting</div>
+              <div className={`card-value yellow`}>{s.conflicting}</div>
+              <div className="card-sub">tolerance exceeded</div>
+            </div>
+            <div className="card">
+              <div className="card-label">Unmatched User</div>
+              <div className={`card-value red`}>{s.unmatchedUser}</div>
+              <div className="card-sub">no exchange pair</div>
+            </div>
+            <div className="card">
+              <div className="card-label">Unmatched Exchange</div>
+              <div className={`card-value blue`}>{s.unmatchedExchange}</div>
+              <div className="card-sub">no user pair</div>
+            </div>
+          </div>
+        )}
+
+        {s && (
+          <>
+            <div className="tabs">
+              {['summary','all','matched','conflicting','unmatched_user','unmatched_exchange'].map(t => (
+                <button key={t} className={`tab ${tab === t ? 'active' : ''}`} onClick={() => setTab(t)}>
+                  {t === 'summary' ? 'Summary' :
+                   t === 'all' ? `All (${entries.length})` :
+                   t === 'matched' ? `Matched (${s.matched})` :
+                   t === 'conflicting' ? `Conflicting (${s.conflicting})` :
+                   t === 'unmatched_user' ? `Unmatched User (${s.unmatchedUser})` :
+                   `Unmatched Exchange (${s.unmatchedExchange})`}
+                </button>
+              ))}
+            </div>
+
+            {tab === 'summary' ? (
+              <SummaryPanel runData={runData} s={s} />
+            ) : (
+              <EntriesTable entries={filtered} />
+            )}
+          </>
+        )}
+
+        {!loading && !runData && runs.length === 0 && (
+          <div className="empty">
+            <div className="empty-icon">🔍</div>
+            <div>No runs yet. Click <strong>+ New Run</strong> to start.</div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function SummaryPanel({ runData, s }) {
+  const matchRate = s.totalUserRows > 0 ? ((s.matched / s.totalUserRows) * 100).toFixed(1) : 0;
+  return (
+    <div className="table-wrap" style={{padding: 24}}>
+      <table>
+        <tbody>
+          <tr><td style={{color:'#6b7280', width:220}}>Run ID</td><td className="tx-id">{runData.runId}</td></tr>
+          <tr><td style={{color:'#6b7280'}}>Status</td><td><span className={`status-badge status-${runData.status}`}>{runData.status}</span></td></tr>
+          <tr><td style={{color:'#6b7280'}}>Match Rate</td><td className="green" style={{fontWeight:700}}>{matchRate}%</td></tr>
+          <tr><td style={{color:'#6b7280'}}>User Rows</td><td>{s.totalUserRows}</td></tr>
+          <tr><td style={{color:'#6b7280'}}>Exchange Rows</td><td>{s.totalExchangeRows}</td></tr>
+          <tr><td style={{color:'#6b7280'}}>Flagged (User)</td><td className={s.flaggedUser > 0 ? 'yellow' : ''}>{s.flaggedUser}</td></tr>
+          <tr><td style={{color:'#6b7280'}}>Flagged (Exchange)</td><td className={s.flaggedExchange > 0 ? 'yellow' : ''}>{s.flaggedExchange}</td></tr>
+          <tr><td style={{color:'#6b7280'}}>Timestamp Tolerance</td><td>{runData.config?.timestampToleranceSecs}s</td></tr>
+          <tr><td style={{color:'#6b7280'}}>Quantity Tolerance</td><td>{runData.config?.quantityTolerancePct}%</td></tr>
+          <tr><td style={{color:'#6b7280'}}>Started</td><td>{new Date(runData.startedAt).toLocaleString()}</td></tr>
+          {runData.completedAt && <tr><td style={{color:'#6b7280'}}>Completed</td><td>{new Date(runData.completedAt).toLocaleString()}</td></tr>}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function EntriesTable({ entries }) {
+  if (entries.length === 0) return (
+    <div className="table-wrap">
+      <div className="empty"><div className="empty-icon">✓</div>No entries in this category.</div>
+    </div>
+  );
+
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Category</th>
+            <th>User TX</th>
+            <th>Exchange TX</th>
+            <th>Asset</th>
+            <th>Qty (User / Exchange)</th>
+            <th>Time Diff</th>
+            <th>Discrepancies</th>
+          </tr>
+        </thead>
+        <tbody>
+          {entries.map((e, i) => {
+            const u = e.userTransaction;
+            const x = e.exchangeTransaction;
+            const timeDiff = e.discrepancies?.find(d => d.field === 'timestamp');
+            const qtyDiff = e.discrepancies?.find(d => d.field === 'quantity');
+            return (
+              <tr key={e._id || i}>
+                <td><span className={`tag tag-${e.category}`}>{e.category.replace('_', ' ')}</span></td>
+                <td className="tx-id">{u?.transactionId || '—'}</td>
+                <td className="tx-id">{x?.transactionId || '—'}</td>
+                <td><span className="asset">{(u || x)?.asset}</span></td>
+                <td style={{fontFamily:'monospace', fontSize:12}}>
+                  {u?.quantity ?? '—'} / {x?.quantity ?? '—'}
+                </td>
+                <td style={{fontFamily:'monospace', fontSize:12}}>
+                  {timeDiff ? `${timeDiff.diff?.toFixed(1)}s` : '—'}
+                </td>
+                <td>
+                  <div className="disc-row">
+                    {e.discrepancies?.map((d, di) => (
+                      <span key={di} className={`disc-chip ${d.withinTolerance === false ? 'disc-fail' : 'disc-ok'}`}>
+                        {d.field}{d.diffPct != null ? ` ${d.diffPct.toFixed(3)}%` : ''}
+                      </span>
+                    ))}
+                  </div>
+                  <div className="reason-text">{e.reason}</div>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>

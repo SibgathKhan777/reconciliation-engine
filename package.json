@@ -2,10 +2,10 @@
   "name": "reconciliation-engine",
   "version": "1.0.0",
   "description": "Crypto transaction reconciliation engine — matches user vs exchange CSV exports",
-  "main": "src/app.js",
+  "main": "src/server.js",
   "scripts": {
-    "start": "node src/app.js",
-    "dev": "nodemon src/app.js",
+    "start": "node src/server.js",
+    "dev": "nodemon src/server.js",
     "lint": "eslint src/"
   },
   "engines": {

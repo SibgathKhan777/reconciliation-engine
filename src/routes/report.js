@@ -14,6 +14,19 @@ async function findRun(runIdParam) {
   return run;
 }
 
+router.get('/runs', async (req, res, next) => {
+  try {
+    const runs = await ReconciliationRun.find()
+      .select('runId status summary startedAt completedAt')
+      .sort({ startedAt: -1 })
+      .limit(50)
+      .lean();
+    res.json({ success: true, runs });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get('/:runId', async (req, res, next) => {
   try {
     const run = await findRun(req.params.runId);
